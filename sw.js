@@ -1,6 +1,6 @@
 /* Service worker of the web app: keeps every file on the device so the app opens with no connection.
    The cache name changes whenever any file changes (tools/web.mjs writes the version), which replaces the old copy. */
-const C = 'rl-55c69d1a71', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
+const C = 'rl-27f68d826d', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.webp', 'u1.html', 'u2.bin', 'u3.bin', 'u4.bin', 'u5.bin', 'u6.bin', 'u7.bin', 'u8.bin', 'u9.bin', 'English-is-fun.html', 'parent.html',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'parent.webmanifest', 'icons/parent-192.png', 'icons/parent-512.png', 'icons/parent-maskable-512.png', 'icons/parent-apple.png',
@@ -29,6 +29,12 @@ self.addEventListener('fetch', e => {
       e.respondWith(caches.open(VOICE).then(c => c.match(r).then(x => x || fetch(r).then(y => {
         if (y.ok) { c.put(r, y.clone()); c.keys().then(ks => ks.forEach(k => { const g = new URL(k.url).pathname.split('/').pop(); if (g !== f && g.startsWith('v' + vm[1] + '-')) c.delete(k); })); }
         return y; }))));
+      return;
+    }
+    /* the pictures behind a unit's map and inside its stories (bg/m1.webp, bg/s1-2.webp): not every unit has them, so
+       they are not part of the install; each is kept the first time it is shown */
+    if (/\/bg\/[ms]\d+(-\d+)?\.webp$/.test(u.pathname)) {
+      e.respondWith(caches.open(C).then(c => c.match(r).then(x => x || fetch(r).then(y => { if (y.ok) c.put(r, y.clone()); return y; }))));
       return;
     }
     e.respondWith(caches.match(r, { ignoreSearch: true }).then(x => x || fetch(r)));
