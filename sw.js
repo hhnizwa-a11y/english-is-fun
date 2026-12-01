@@ -1,10 +1,12 @@
 /* Service worker of the web app: keeps every file on the device so the app opens with no connection.
    The cache name changes whenever any file changes (tools/web.mjs writes the version), which replaces the old copy. */
-const C = 'rl-a6c5bb63d2', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
+const C = 'rl-c0efd8b689', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.webp', 'u1.html', 'u2.bin', 'u3.bin', 'u4.bin', 'u5.bin', 'u6.bin', 'u7.bin', 'u8.bin', 'u9.bin', 'English-is-fun.html', 'parent.html',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'parent.webmanifest', 'icons/parent-192.png', 'icons/parent-512.png', 'icons/parent-maskable-512.png', 'icons/parent-apple.png',
-  ...Array.from({ length: 10 }, (_, i) => ['medals/m' + (i + 1) + '.webp', 'medals/t' + (i + 1) + '.webp']).flat()];
+  ...Array.from({ length: 10 }, (_, i) => ['medals/m' + (i + 1) + '.webp', 'medals/t' + (i + 1) + '.webp']).flat(),
+  /* the units' pictures: on each unit's card (c) and behind its first slide (b) */
+  ...Array.from({ length: 9 }, (_, i) => ['bg/b' + (i + 1) + '.webp', 'bg/c' + (i + 1) + '.webp']).flat()];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k.startsWith('rl-') && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
