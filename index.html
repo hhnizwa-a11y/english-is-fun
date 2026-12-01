@@ -838,6 +838,11 @@ const FAM=(()=>{
   let keys=null,lic=null,cur=null,poll=0;
   /* the medals (src/medals.js) share this page's storage object; a unit's medal needs the unit to be open in this copy.
      Inside one file the pictures travel in the vault (V.mimg); on the link they are files of their own. */
+  /* the child is not asked for a name twice: the name already known (the profile's, if it is in English letters, else the
+     one typed in an earlier unit) is written on a unit's first slide when the unit opens. The unit's own code takes it
+     from there, and the child can still change it. */
+  const named=f=>{const ok=x=>/^[A-Za-z][A-Za-z ]{0,11}$/.test(x),a=String(st.pname||'').trim(),b=String(st.name||'').trim(),nm=ok(a)?a:ok(b)?b:'';if(!nm)return;
+    f.addEventListener('load',()=>{try{const i=f.contentDocument.getElementById('nm');if(i&&!i.value){i.value=nm[0].toUpperCase()+nm.slice(1);i.dispatchEvent(new f.contentWindow.Event('input',{bubbles:true}))}}catch(e){}},{once:true})};
   let settled=!st.code;   /* a saved code is tried first (unlock), and only then are medals handed out */
   MED.init({st,save,meta:V.meta,ready:()=>settled,open:n=>n===1||!!keys,playing:()=>!!cur,redraw:()=>draw(),src:(n,thumb)=>V.mimg?V.mimg[n]:'medals/'+(thumb?'t':'m')+n+'.webp'});
   /* the parent link (src/family.js): on the web app only, and only when the build was given a Firebase project */
@@ -938,7 +943,7 @@ const FAM=(()=>{
     try{h=await html(u)}catch(e){return alert('تعذّر تحميل الوحدة. تأكدوا من الاتصال بالإنترنت ثم أعيدوا المحاولة.')}
     if(!h)return alert('تعذّر فتح الوحدة. الملف ناقص أو معدَّل.');
     cur=u;$('ptitle').textContent=`Unit ${u.n} · ${u.title}`;$('pwho').textContent=lic?`نسخة مرخّصة لـ ${lic.name}${sn()?' · '+sn():''}`:sn()?`نسخة ${sn()}`:'';
-    $('frame').srcdoc=h;voice(u.n);$('player').classList.add('on');document.documentElement.style.overflow='hidden';lay();
+    named($('frame'));$('frame').srcdoc=h;voice(u.n);$('player').classList.add('on');document.documentElement.style.overflow='hidden';lay();
     clearInterval(poll);poll=setInterval(grab,2000)}
   /* The decks are a 16:9 stage that scales to its frame. Give that frame the most room each device allows:
      a phone or tablet held upright gets the whole player turned a quarter, and a short wide screen gets the strip
