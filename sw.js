@@ -1,24 +1,43 @@
 /* Service worker of the web app: keeps every file on the device so the app opens with no connection.
    The cache name changes whenever any file changes (tools/web.mjs writes the version), which replaces the old copy. */
-const C = 'rl-4b5e1b1f01', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
+const C = 'rl-a49dec0df1', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.webp', 'u1.html', 'u2.bin', 'u3.bin', 'u4.bin', 'u5.bin', 'u6.bin', 'u7.bin', 'u8.bin', 'u9.bin', 'English-is-fun.html', 'parent.html', 'gp/golden-press.css', 'gp/golden-press.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'parent.webmanifest', 'icons/parent-192.png', 'icons/parent-512.png', 'icons/parent-maskable-512.png', 'icons/parent-apple.png',
   ...Array.from({ length: 10 }, (_, i) => ['medals/m' + (i + 1) + '.webp', 'medals/t' + (i + 1) + '.webp']).flat(),
   /* the units' pictures: on each unit's card (c) and behind its first slide (b) */
   ...Array.from({ length: 9 }, (_, i) => ['bg/b' + (i + 1) + '.webp', 'bg/c' + (i + 1) + '.webp']).flat()];
-self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(CORE)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys()
-  .then(ks => Promise.all(ks.filter(k => k.startsWith('rl-') && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(CORE.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
+/* unit-heal (shared/unit-heal, 2026-12-23): a page that was open before this version keeps working with the files it came
+   with. The older stores used to be removed at once, and the units of a page still open then met files that were not
+   theirs. They go when no older page is open any more: a few seconds after the next opening (two at most are kept).
+   Stores are listed in the order they were made, and only those before this version's own are older: the one after it is
+   the next version, still coming in, and must not be touched. */
+const OLDS = () => caches.keys().then(ks => ks.slice(0, Math.max(0, ks.indexOf(C))).filter(k => k.startsWith('rl-') && k !== C));
+const TIDY = id => Promise.all([OLDS(), self.clients.matchAll({ type: 'window', includeUncontrolled: true })]).then(([ks, ws]) => {
+  const n = ws.filter(w => w.url.startsWith(self.registration.scope) && w.id !== id).length, keep = n > (id === undefined ? 1 : 0) ? 2 : 0;
+  return Promise.all(ks.slice(0, Math.max(0, ks.length - keep)).map(k => caches.delete(k))); });
+/* the licence list is no part of the install: without the older version's copy, a first opening with no connection after
+   an update found the units locked */
+const CARRY = () => Promise.all([caches.open(C), OLDS()]).then(async ([c, ks]) => { if (await c.match('lic.json')) return;
+  for (const k of ks.reverse()) { const x = await (await caches.open(k)).match('lic.json'); if (x) return c.put('lic.json', x); } }).catch(() => {});
+self.addEventListener('activate', e => e.waitUntil(CARRY().then(() => TIDY('')).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (u.origin === location.origin) {
+    if (r.mode === 'navigate') e.waitUntil(new Promise(z => setTimeout(z, 4000)).then(() => TIDY(e.resultingClientId || undefined)));
+    if (u.searchParams.has('fresh')) return;   /* the page asks for the site's own copy of a unit */
+    /* a unit asked for with no mark (?v=…): the page is of a version before the marks, so its own, older file comes first */
+    if (/\/u\d+\.bin$/.test(u.pathname) && !u.search) {
+      e.respondWith(OLDS().then(async ks => { for (const k of [...ks, C]) { const x = await (await caches.open(k)).match(r); if (x) return x; } return fetch(r); }));
+      return;
+    }
     /* the licence list and the one-file app (which carries the list): the newest one when there is a connection (so a new or cancelled code takes effect), the saved one when there is none */
     const f = u.pathname.split('/').pop();
     if (f === 'lic.json' || f === 'English-is-fun.html') {
       e.respondWith(fetch(r).then(x => { if (x.ok) { const y = x.clone(); caches.open(C).then(c => c.put(f, y)); } return x; })
-        .catch(() => caches.match(f).then(x => x || Response.error())));
+        .catch(() => caches.open(C).then(c => c.match(f)).then(x => x || Response.error())));
       return;
     }
     /* a unit's recorded voice (v3-ab12cd34.json): not part of the install, kept after the first time it is fetched, in a
@@ -37,7 +56,7 @@ self.addEventListener('fetch', e => {
       e.respondWith(caches.open(C).then(c => c.match(r).then(x => x || fetch(r).then(y => { if (y.ok) c.put(r, y.clone()); return y; }))));
       return;
     }
-    e.respondWith(caches.match(r, { ignoreSearch: true }).then(x => x || fetch(r)));
+    e.respondWith(caches.open(C).then(c => c.match(r, { ignoreSearch: true })).then(x => x || fetch(r)));
     return;
   }
   /* the web fonts, kept after the first time they load */
