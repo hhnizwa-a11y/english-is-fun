@@ -391,10 +391,13 @@ const FSL=cfg=>{
     :'booleanValue' in v?v.booleanValue:'arrayValue' in v?(v.arrayValue.values||[]).map(dec):'mapValue' in v?obj(v.mapValue.fields):null;
   const url=(p,qs)=>root+p+'?'+[cfg.k?'key='+encodeURIComponent(cfg.k):''].concat(qs||[]).filter(Boolean).join('&');
   const call=async(m,u,body)=>{
-    const r=await fetch(u,{method:m,cache:'no-store',credentials:'omit',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
+    /* given up after 25 seconds, as when there is no connection, also in a browser that cannot stop a request */
+    const stop=typeof AbortController==='function'?new AbortController():null;let end;const go=async()=>{
+    const r=await fetch(u,{signal:stop?stop.signal:undefined,method:m,cache:'no-store',credentials:'omit',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
     if(r.status===404)return null;
     if(!r.ok){const e=new Error('fs '+r.status);e.status=r.status;throw e}
-    return r.json()};
+    return await r.json()};
+    return Promise.race([go(),new Promise((y,n)=>{end=setTimeout(()=>{n(new Error('slow'));if(stop)stop.abort()},25000)})]).finally(()=>clearTimeout(end))};
   return{
     /* the document as a plain object, or null when there is none */
     get:async p=>{const d=await call('GET',url(p));return d?obj(d.fields):null},
