@@ -1,7 +1,7 @@
 /* Service worker of the web app: keeps every file on the device so the app opens with no connection.
    The cache name changes whenever any file changes (tools/web.mjs writes the version), which replaces the old copy. */
-const C = 'rl-f85daf71ed', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
-const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.webp', 'u1.html', 'u2.bin', 'u3.bin', 'u4.bin', 'u5.bin', 'u6.bin', 'u7.bin', 'u8.bin', 'u9.bin', 'English-is-fun.html', 'parent.html', 'gp/golden-press.css', 'gp/golden-press.js',
+const C = 'rl-2b3668a7a4', FONTS = 'rlfonts', VOICE = 'eif-voice-1';
+const CORE = ['./', 'index.html', 'manifest.webmanifest', 'logo.webp', 'u1.html', 'u2.bin', 'u5.bin', 'u6.bin', 'u7.bin', 'u8.bin', 'u9.bin', 'English-is-fun.html', 'parent.html', 'gp/golden-press.css', 'gp/golden-press.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   'parent.webmanifest', 'icons/parent-192.png', 'icons/parent-512.png', 'icons/parent-maskable-512.png', 'icons/parent-apple.png',
   ...Array.from({ length: 10 }, (_, i) => ['medals/m' + (i + 1) + '.webp', 'medals/t' + (i + 1) + '.webp']).flat(),
@@ -29,6 +29,26 @@ const inHead = (e, store, u) => { const r = e.request, good = y => y.type === 'o
   const net = fetch(r).then(async y => { if (good(y)) await c.put(r, y.clone()).catch(() => {}); return y; }); try { e.waitUntil(net.catch(() => {})); } catch (z) {}
   if (x) return x;
   return Promise.race([net.then(y => good(y) ? y : old(), old), new Promise(z => setTimeout(() => z(old()), 3000))]); })); };
+/* units in their new form carry their pictures (4 to 5 MB each): from unit 3 on, a unit is no part of the install. It is fetched when it is opened
+   for the first time and kept in a store of its own, so that an update of the app does not fetch it again. LATE says which file belongs to this
+   version: the mark that the page asks for (?v=…) and the beginning of the file's own hash. What comes is kept only when it is that very file: while a new version is being
+   put on the site, a server may still give the older one. An older page that is still open asks with another mark: it gets the file it came with, and
+   nothing of it is stored. Which copy is the older one is told by the order in which the versions of the app took over on this device (ORDER, written at
+   each takeover), not by the time a copy arrived: a slow download may end after a newer one. Only the version that took over last tidies: it removes the
+   others once its own copy is here, and while another window is open it keeps the one before it. */
+const UNITS = 'eif-units-1', LATE = {"3":["u70TgdOy","ad749a54a7ac4d3c"],"4":["pdlKZ0my","1238a937d8483bb8"]};
+const unitOf = u => { const m = /\/u(\d+)\.bin$/.exec(u.pathname); return m && LATE[m[1]] ? m[1] : ''; };
+const LATEKEEP = async (c, r, y, n) => { const b = await y.arrayBuffer(), h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join(''); if (h.startsWith(LATE[n][1])) await c.put(r, new Response(b, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(b.byteLength) } })); };
+const LATEGET = (r, n, v, hold) => caches.open(UNITS).then(c => c.match(r).then(async x => { if (x) return x;
+  if (v !== LATE[n][0]) { for (const k of (await OLDS()).reverse()) { const y = await (await caches.open(k)).match('u' + n + '.bin'); if (y) return y; } return fetch(r); }
+  const y = await fetch(r); if (y.ok) hold(LATEKEEP(c, r, y.clone(), n).catch(() => {})); return y; }));
+const ORDER = './unit-order.json', LATEORD = c => c.match(ORDER).then(r => r ? r.json() : {}).catch(() => ({}));
+const LATEACT = () => caches.open(UNITS).then(async c => { const o = await LATEORD(c); for (const n in LATE) o[n] = [...(o[n] || []).filter(v => v !== LATE[n][0]), LATE[n][0]].slice(-6); await c.put(ORDER, new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } })); }).catch(() => {});
+/* the copies are listed before the order is read: a copy of a newer version can only be in the list when that version is already in the order */
+const LATETIDY = id => self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => { const others = ws.some(w => w.url.startsWith(self.registration.scope) && w.id !== id);
+  return caches.open(UNITS).then(async c => { const ks = await c.keys(), o = await LATEORD(c), mark = k => new URL(k.url).searchParams.get('v');
+    await Promise.all(Object.keys(LATE).map(n => { const L = o[n] || [], own = LATE[n][0], mine = ks.filter(k => unitOf(new URL(k.url)) === n); if (L[L.length - 1] !== own || !mine.some(k => mark(k) === own)) return;
+      const before = others ? L.slice(0, -1).reverse().find(v => mine.some(k => mark(k) === v)) : ''; return Promise.all(mine.filter(k => mark(k) !== own && mark(k) !== before).map(k => c.delete(k))); })); }); }).catch(() => {});
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => Promise.all([c.addAll(CORE.map(f => new Request(f, { cache: 'no-cache' }))).then(() => gold(c)), Promise.race([(at => fetch('lic.json', { cache: 'no-store' }).then(async x => { const t = await x.text(); if (!x.ok) throw new Error('lic'); JSON.parse(t);
   await keep9(t, at); }).catch(() => {}))(Date.now()), new Promise(z => setTimeout(z, 20000))])])).then(() => self.skipWaiting())));
 /* the list that a page had read before this worker was in charge (src/shell.html, lend) */
@@ -46,20 +66,21 @@ const TIDY = id => Promise.all([OLDS(), self.clients.matchAll({ type: 'window', 
    an update found the units locked */
 const CARRY = () => Promise.all([caches.open(C), OLDS()]).then(async ([c, ks]) => { if (await c.match('lic.json')) return;
   for (const k of ks.reverse()) { const x = await (await caches.open(k)).match('lic.json'); if (x) return c.put('lic.json', x); } }).catch(() => {});
-self.addEventListener('activate', e => e.waitUntil(CARRY().then(() => TIDY('')).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(CARRY().then(LATEACT).then(() => TIDY('')).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (GOLD.test(u.pathname) && u.origin === location.origin) return inHead(e, C, u);
   if (u.hostname === SHEET) return inHead(e, FONTS, u);
   if (u.origin === location.origin) {
-    if (r.mode === 'navigate') e.waitUntil(new Promise(z => setTimeout(z, 4000)).then(() => TIDY(e.resultingClientId || undefined)));
+    if (r.mode === 'navigate') e.waitUntil(new Promise(z => setTimeout(z, 4000)).then(() => Promise.all([TIDY(e.resultingClientId || undefined), LATETIDY(e.resultingClientId || undefined)])));
     if (u.searchParams.has('fresh')) return;   /* the page asks for the site's own copy of a unit */
     /* a unit asked for with no mark (?v=…): the page is of a version before the marks, so its own, older file comes first */
     if (/\/u\d+\.bin$/.test(u.pathname) && !u.search) {
       e.respondWith(OLDS().then(async ks => { for (const k of [...ks, C]) { const x = await (await caches.open(k)).match(r); if (x) return x; } return fetch(r); }));
       return;
     }
+    const late = unitOf(u); if (late) { e.respondWith(LATEGET(r, late, u.searchParams.get('v'), p => e.waitUntil(p))); return; }
     /* the licence list and the one-file app (which carries the list): the newest one when there is a connection (so a new or cancelled code takes effect).
        The saved one when there is none, when the server answers with an error, and when it has not answered within four seconds (a phone on a network without internet
        waits for minutes). An answer that comes later is kept for the next time */
